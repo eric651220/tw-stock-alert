@@ -12,13 +12,17 @@ def roc_to_iso(roc_str: str) -> str:
 
 def to_float(val: str) -> float | None:
     v = str(val).replace(",", "").strip()
-    if not v or v in ("--", "---", "-"):
+    try:
+        return float(v)
+    except ValueError:
         return None
-    return float(v)
 
 def to_int(val: str) -> int:
     v = str(val).replace(",", "").strip()
-    return int(float(v)) if v and v not in ("--", "---", "-") else 0
+    try:
+        return int(float(v))
+    except ValueError:
+        return 0
 
 def fetch_twse():
     url = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
@@ -30,9 +34,9 @@ def fetch_twse():
         rows.append((
             item["Code"].strip(), item["Name"].strip(), "TWSE",
             roc_to_iso(item.get("Date", "") or f"{date.today().year-1911}{date.today():%m%d}"),
-            to_float(item["OpeningPrice"]) or c,
-            to_float(item["HighestPrice"]) or c,
-            to_float(item["LowestPrice"]) or c,
+            to_float(item.get("OpeningPrice", "")) or c,
+            to_float(item.get("HighestPrice", "")) or c,
+            to_float(item.get("LowestPrice", "")) or c,
             c, to_int(item.get("TradeVolume", "0"))
         ))
     return rows
@@ -47,9 +51,9 @@ def fetch_tpex():
         rows.append((
             item["SecuritiesCompanyCode"].strip(), item["CompanyName"].strip(), "TPEX",
             roc_to_iso(item["Date"]),
-            to_float(item["Open"]) or c,
-            to_float(item["High"]) or c,
-            to_float(item["Low"]) or c,
+            to_float(item.get("Open", "")) or c,
+            to_float(item.get("High", "")) or c,
+            to_float(item.get("Low", "")) or c,
             c, to_int(item.get("TradingShares", "0"))
         ))
     return rows
@@ -63,6 +67,7 @@ def main():
                 VALUES (%s, %s, %s)
                 ON CONFLICT (symbol) DO UPDATE SET name = EXCLUDED.name, updated_at = NOW();
             """, [(r[0], r[1], r[2]) for r in all_rows])
+
             cur.executemany("""
                 INSERT INTO daily_kbars (symbol, trade_date, open_price, high_price, low_price, close_price, volume)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
